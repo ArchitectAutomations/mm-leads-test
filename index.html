@@ -1,0 +1,1172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile Mixology</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#E9E4D8">
+<!--
+  CSP: the page loads scripts only from itself and the one pinned jsDelivr file (also SRI-checked).
+  connect-src allows any *.supabase.co project; at deploy, narrow it to the exact project host, e.g.
+    sed -i '' 's#https://\*.supabase.co wss://\*.supabase.co#https://PROJECTREF.supabase.co wss://PROJECTREF.supabase.co#' index.html
+  No inline script, no inline style, no third-party fonts, no analytics.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js; style-src 'self'; img-src 'self' data:; connect-src 'self' https://boemketbopegjgqrgydu.supabase.co wss://boemketbopegjgqrgydu.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
+<link rel="icon" href="data:,">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Leads">
+<link rel="stylesheet" href="styles.css?v=2026-11-24-p2r4">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- Rounds 7-9 redesign: the computer sidebar (features.desktop, over 1200 px only). Built by buildSidebar(); hidden on a phone and with the switch off. -->
+  <nav class="sidebar" id="sidebar" aria-label="Main" hidden>
+    <p class="sidebar-brand" id="sidebar-brand"></p>
+    <ul class="sidebar-list" id="sidebar-main"></ul>
+    <p class="sidebar-h" id="sidebar-views-h" hidden>Saved views</p>
+    <ul class="sidebar-list" id="sidebar-views" aria-labelledby="sidebar-views-h" hidden></ul>
+    <ul class="sidebar-list sidebar-foot" id="sidebar-foot"></ul>
+  </nav>
+
+  <div class="main" id="main">
+
+  <header class="topbar" id="topbar" hidden>
+    <button class="icon-btn" id="btn-back" type="button" aria-label="Back" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="titles">
+      <h1 id="title">Leads</h1>
+      <p id="subtitle" class="sub" hidden></p>
+    </div>
+    <!-- Round 3: Today's search icon (goes to Leads with the search box focused). Only on Today, only while search is on. -->
+    <button class="icon-btn today-search" id="btn-today-search" type="button" aria-label="Search leads" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <!-- "+ Add lead": on Leads, and (round 3) as a round "+" on Today; only while CV_CUSTOM.features.addLead is on. -->
+    <button class="btn-add" id="btn-add-lead" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Add lead</span></button>
+  </header>
+  <!-- Connection strip: only visible while the live connection is down. -->
+  <p class="conn" id="live" role="status" aria-live="polite" hidden><span class="conn-dot" aria-hidden="true"></span><span id="live-text">Reconnecting…</span></p>
+
+  <!-- Sign in -->
+  <main class="screen signin" id="screen-signin" hidden>
+    <div class="signin-card">
+      <h1 class="brand" id="brand-name">Mobile Mixology</h1>
+
+      <form id="form-phone" novalidate>
+        <p class="lede">Sign in with the mobile number we have on file for you. We will text you a 6-digit code.</p>
+        <label class="field-label" for="phone">Mobile number</label>
+        <input class="field" id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(416) 555-0123" enterkeyhint="send">
+        <p class="hint">Canadian numbers: just the 10 digits.</p>
+        <p class="error" id="phone-error" role="alert" hidden></p>
+        <button class="btn primary" id="btn-send" type="submit">Text me a code</button>
+      </form>
+
+      <form id="form-code" novalidate hidden>
+        <p class="lede">We texted a code to <strong id="code-phone"></strong>.</p>
+        <label class="field-label" for="code">6-digit code</label>
+        <input class="field code" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" enterkeyhint="done">
+        <p class="hint" id="code-note" role="status" hidden></p>
+        <p class="error" id="code-error" role="alert" hidden></p>
+        <button class="btn primary" id="btn-verify" type="submit">Sign in</button>
+        <div class="stack-actions">
+          <button class="btn quiet" id="btn-resend" type="button" disabled>Text a new code</button>
+          <button class="btn quiet" id="btn-change" type="button">Use a different number</button>
+        </div>
+      </form>
+
+      <p class="error" id="config-error" role="alert" hidden></p>
+    </div>
+  </main>
+
+  <!-- Access check: shown after sign-in until cv_my_role answers, and for "access removed" or "could not check". Text is set by the page (textContent only). -->
+  <main class="screen signin" id="screen-role" hidden>
+    <div class="signin-card">
+      <h1 class="brand" id="role-title">Checking your access</h1>
+      <p class="lede" id="role-text" role="status"></p>
+      <button class="btn primary" id="role-retry" type="button" hidden>Try again</button>
+      <button class="btn quiet" id="role-signout" type="button" hidden>Sign out</button>
+    </div>
+  </main>
+
+  <!-- Lead list -->
+  <main class="screen list-screen" id="screen-list" hidden>
+    <div class="scroller" id="list-scroll">
+      <!-- Search: in memory only, never in the URL or storage (it may be a name, phone or email). -->
+      <div class="search" id="search-wrap" role="search">
+        <label class="sr-only" for="lead-search">Search leads by name, phone or email</label>
+        <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input class="search-field" id="lead-search" type="search" placeholder="Search name, phone or email" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="80">
+      </div>
+      <div id="search-box" hidden>
+        <p class="status-line" id="search-status" role="status" aria-live="polite"></p>
+        <ul class="lead-list" id="search-results" aria-label="Search results" hidden></ul>
+      </div>
+      <div id="browse-box">
+      <!-- C7: alerts are off on this phone (owner only, push switched on for the client). Shown by renderAlertsBanner(). -->
+      <div class="push-banner" id="push-banner" hidden>
+        <span class="push-banner-text">Alerts are off on this phone</span>
+        <button type="button" class="btn primary push-banner-btn" id="push-banner-on">Turn on</button>
+      </div>
+      <!-- Needs you: the newest few waiting on the owner as one-line rows (round 4, review r4 item 3), "See all" for the rest, and
+           "N waiting over a day" when the older ones are not in the block (review r4 item 4). Built by renderNeeds(). -->
+      <section class="needs" id="needs" aria-labelledby="needs-h" hidden>
+        <div class="needs-top">
+          <h2 class="needs-h" id="needs-h"><span id="needs-title">Needs you</span><span class="needs-count" id="needs-count"></span></h2>
+          <button class="needs-more" id="needs-more" type="button" hidden></button>
+        </div>
+        <ul class="needs-list" id="needs-list"></ul>
+        <button class="needs-late" id="needs-late" type="button" hidden></button>
+      </section>
+      <!-- Round 1 redesign: the status chips are one row of pill tabs ("Open 12"); at phone width the row scrolls sideways and fades at the edge that has more (tabs-fade, set by app.js). -->
+      <div class="tabs-row" id="filters-row">
+        <div class="filters" id="filters" role="group" aria-label="Show leads"></div>
+      </div>
+      <!-- D3 (Kevin 11-10): under the Lost chip, Lost / Old lead / Opted out. Owner only; built by renderFilters(). -->
+      <div class="filters filters-extra lost-parts" id="lost-parts" role="group" aria-label="Which kind of lost lead" hidden></div>
+      <!-- The "Without a quote yet" toggle and the Sort pill share one row (round 1 redesign). -->
+      <div class="list-tools">
+      <div class="filters filters-extra" id="filters-extra" role="group" aria-label="More ways to show leads" hidden></div>
+      <!-- Item 9 (W11): Sort the chip's list. One pill ("Sort: Latest activity") opens the sort sheet at the end of this page. Not in See all. Text + options built by app.js from L.listSorts(). -->
+      <div class="list-sort" id="list-sort-box" hidden>
+        <button class="sort-pill" id="list-sort" type="button" aria-haspopup="dialog"><span class="sort-pill-text" id="list-sort-text">Sort</span></button>
+      </div>
+      </div>
+      <!-- Round 1 redesign: says which tab is showing and how many, when a tab or a Lost part is picked (screen readers only). -->
+      <p class="sr-only" id="list-announce" role="status" aria-live="polite"></p>
+      <!-- The full Needs-you list ("See all"): its heading and the way back to the chips. -->
+      <div class="list-head" id="list-head" hidden>
+        <h2 class="list-head-title" id="list-head-title"></h2>
+        <button class="list-back" id="list-back" type="button">Back to leads</button>
+      </div>
+      <!-- Rounds 7-9 (computer only): a saved view's heading and the way back to every lead. -->
+      <div class="list-head view-head" id="view-head" hidden><h2 class="list-head-title" id="view-title"></h2><button class="list-back" id="view-clear" type="button">Show all leads</button></div>
+      <p class="filter-note" id="filter-note" hidden></p>
+      <p class="filter-note" id="list-trunc" hidden></p>
+      <p class="status-line" id="list-loading">Loading your leads…</p>
+      <ul class="lead-list" id="lead-list" hidden></ul>
+      <button class="show-more" id="list-more" type="button" hidden></button>
+      <button class="back-top" id="list-top" type="button" hidden>Back to top</button>
+      <div class="empty" id="list-empty" hidden>
+        <h2>No leads yet</h2>
+        <p>When someone fills in your form or texts your number, they show up here with the whole conversation.</p>
+      </div>
+      <p class="status-line" id="filter-empty" hidden></p>
+      <p class="error pad" id="list-error" role="alert" hidden></p>
+      </div>
+      <p class="desk-keys" id="desk-keys" hidden></p>
+    </div>
+  </main>
+
+  <!-- Today (round 3 redesign, CV_CUSTOM.features.today): the home screen. Built by renderToday(); names are textContent only.
+       Needs you = today's rule (ruling 15A). The numbers are owner only (the Metrics switch). No hold hours: the page cannot read them. -->
+  <main class="screen today-screen" id="screen-today" hidden>
+    <div class="scroller" id="today-scroll">
+      <div class="today-wrap">
+        <p class="sr-only" id="today-live" role="status" aria-live="polite"></p>
+        <div class="today-alert" id="today-alert" hidden>
+          <svg class="today-alert-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="today-alert-text" id="today-alert-text"></span>
+          <button type="button" class="today-alert-btn" id="today-alert-btn"></button>
+        </div>
+        <section class="today-sec" id="today-numbers" aria-labelledby="today-num-h" hidden>
+          <div class="today-sec-top">
+            <h2 class="today-h" id="today-num-h">Key numbers</h2>
+            <a class="today-link" id="today-all" href="#/metrics">All numbers</a>
+          </div>
+          <ul class="today-tiles" id="today-tiles"></ul>
+        </section>
+        <section class="today-sec" id="today-needs" aria-labelledby="today-needs-h">
+          <div class="today-sec-top">
+            <h2 class="today-h" id="today-needs-h"><span id="today-needs-title">Needs you</span> <span class="today-count" id="today-needs-count" hidden></span></h2>
+            <button class="today-link" id="today-needs-all" type="button" hidden>See all</button>
+          </div>
+          <button class="needs-late today-late" id="today-needs-late" type="button" hidden></button>
+          <p class="status-line" id="today-loading">Loading your leads…</p>
+          <ul class="today-cards" id="today-needs-list" hidden></ul>
+          <p class="today-empty" id="today-needs-empty" hidden></p>
+          <p class="error" id="today-error" role="alert" hidden></p>
+        </section>
+        <section class="today-past" id="today-past" aria-labelledby="today-past-h" hidden>
+          <div class="today-past-text">
+            <p class="today-kicker">Past events</p>
+            <h2 class="today-past-h" id="today-past-h"></h2>
+          </div>
+          <button class="today-past-btn" id="today-past-btn" type="button">Review</button>
+        </section>
+        <section class="today-sec" id="today-week" aria-labelledby="today-week-h" hidden>
+          <div class="today-sec-top">
+            <h2 class="today-h" id="today-week-h">This week</h2>
+            <a class="today-link" id="today-cal" href="#/calendar">Calendar</a>
+          </div>
+          <ul class="ag-list" id="today-week-list" hidden></ul>
+          <p class="today-empty" id="today-week-empty" hidden></p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Follow-ups: who asked for the owner, scheduled follow-up texts, recently sent ones -->
+  <main class="screen followups-screen" id="screen-followups" hidden>
+    <div class="scroller" id="fu-scroll">
+      <div class="fu-wrap">
+        <p class="status-line" id="fu-loading">Loading your follow-ups…</p>
+        <div id="fu-body"></div>
+        <p class="error pad" id="fu-error" role="alert" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Calendar: month grid of booked events (and possible ones), list for the picked day -->
+  <main class="screen calendar-screen" id="screen-calendar" hidden>
+    <div class="scroller" id="cal-scroll">
+      <div class="cal-wrap">
+        <!-- This week (and a few later events): who, when, guests, price. Built by renderAgenda(). -->
+        <section class="cal-agenda" id="cal-agenda" aria-label="Coming up" hidden>
+          <section class="ag-group" aria-labelledby="cal-ag-week-h">
+            <h2 class="ag-h" id="cal-ag-week-h">This week</h2>
+            <ul class="ag-list" id="cal-agenda-week"></ul>
+          </section>
+          <p class="cal-day-empty" id="cal-agenda-empty" hidden></p>
+          <section class="ag-group" aria-labelledby="cal-ag-later-h" hidden>
+            <h2 class="ag-h" id="cal-ag-later-h">Later</h2>
+            <ul class="ag-list" id="cal-agenda-later"></ul>
+          </section>
+        </section>
+        <!-- round 2: the month is one paper card: arrows + title, today's switch, the grid, the key. Same ids, same handlers. -->
+        <div class="cal-month">
+        <div class="cal-bar">
+          <button class="icon-btn cal-nav" id="cal-prev" type="button" aria-label="Previous month">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <h2 class="cal-title" id="cal-title" aria-live="polite"></h2>
+          <button class="icon-btn cal-nav" id="cal-next" type="button" aria-label="Next month">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <label class="toggle cal-toggle">
+          <input type="checkbox" id="cal-possible">
+          <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+          <span id="cal-possible-label">Include leads not booked yet</span>
+        </label>
+        <p class="status-line" id="cal-loading">Loading your events…</p>
+        <table class="cal-grid" id="cal-grid" hidden>
+          <thead><tr id="cal-head"></tr></thead>
+          <tbody id="cal-body"></tbody>
+        </table>
+        <p class="cal-legend" id="cal-legend" aria-hidden="true"><span class="cal-key is-booked"></span><span id="cal-legend-yes">Booked</span> <span class="cal-key is-possible"></span><span id="cal-legend-no">Not booked yet</span></p>
+        <p class="cal-month-note" id="cal-month-note" hidden></p>
+        </div>
+        <section class="cal-day" id="cal-day" aria-labelledby="cal-day-title" hidden>
+          <h3 class="cal-day-title" id="cal-day-title"></h3>
+          <ul class="cards" id="cal-day-list"></ul>
+          <p class="cal-day-empty" id="cal-day-empty" hidden></p>
+        </section>
+        <p class="error pad" id="cal-error" role="alert" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- More: the tools and settings that are not daily jobs. Entries come from CV_CUSTOM.tabs and the feature switches. -->
+  <main class="screen more-screen" id="screen-more" hidden>
+    <div class="scroller" id="more-scroll">
+      <div class="more-wrap">
+        <p class="more-brand" id="more-brand"></p>
+        <ul class="more-list" id="more-list"></ul>
+        <!-- Alerts on this phone: shown only when CV_CUSTOM.features.push is on and the server says push is enabled. -->
+        <section class="alerts" id="alerts" aria-labelledby="alerts-h" hidden>
+          <!-- Once alerts are on, the section is this one line (tap to open the details). -->
+          <button type="button" class="alerts-sum" id="alerts-sum" aria-expanded="false" aria-controls="alerts-body" hidden>
+            <svg class="alerts-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="alerts-sum-label">Alerts on this phone</span>
+            <span class="alerts-sum-state" id="alerts-sum-state">On</span>
+            <svg class="alerts-sum-chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="alerts-body" id="alerts-body">
+            <div class="alerts-head"><svg class="alerts-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><h2 class="alerts-h" id="alerts-h">Alerts on this phone</h2></div>
+            <p class="alerts-text" id="alerts-text"></p>
+            <div class="alerts-infos" id="alerts-info"></div>
+            <button type="button" class="btn primary alerts-btn" id="alerts-on" hidden>Turn on alerts</button>
+            <div class="alerts-row" id="alerts-row" hidden>
+              <button type="button" class="btn alerts-sec" id="alerts-test">Send test alert</button>
+              <button type="button" class="btn quiet" id="alerts-off">Turn off</button>
+            </div>
+          </div>
+          <p class="alerts-msg" id="alerts-msg" role="status" aria-live="polite" hidden></p>
+        </section>
+        <!-- Text size: a viewer preference saved on this device only (localStorage), never lead data. Always shown. -->
+        <section class="rec-card textsize" id="textsize">
+          <fieldset class="textsize-box">
+            <legend class="rec-h" id="textsize-h">Text size</legend>
+            <div class="seg">
+              <label class="seg-opt"><input type="radio" name="text-size" value="small"><span>Small</span></label>
+              <label class="seg-opt"><input type="radio" name="text-size" value="normal"><span>Medium</span></label>
+              <label class="seg-opt"><input type="radio" name="text-size" value="larger"><span>Large</span></label>
+            </div>
+          </fieldset>
+          <p class="rec-note">Changes the size of the words on this phone only.</p>
+        </section>
+        <ul class="more-list">
+          <li>
+            <button type="button" class="more-row" id="btn-signout">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="more-label">Sign out</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <!-- Quote calculator: read-only price check through the Edge Function cv-quote (same engine as form leads).
+       Nothing is sent from here; from a lead's price link, Add saves the price on that lead. -->
+  <main class="screen quote-screen" id="screen-quote" hidden>
+    <div class="scroller" id="q-scroll">
+      <div class="q-wrap">
+        <form class="q-form" id="q-form" novalidate>
+          <p class="q-lede">Same prices your leads get from the form. Nothing here is sent to anyone.</p>
+          <p class="hint q-restored" id="q-restored" role="status" hidden></p>
+
+
+          <div class="q-field">
+            <label class="field-label" for="q-guests">Number of guests</label>
+            <input class="field" id="q-guests" type="text" inputmode="numeric" autocomplete="off" maxlength="4" aria-describedby="q-err-guests">
+            <p class="error" id="q-err-guests" hidden></p>
+          </div>
+
+          <div class="q-field">
+            <label class="field-label" for="q-hours">How many hours of service</label>
+            <select class="field" id="q-hours" aria-describedby="q-err-service_hours">
+              <option value="">Pick hours</option>
+              <option value="3">3 hours</option><option value="4">4 hours</option><option value="5">5 hours</option>
+              <option value="6">6 hours</option><option value="7">7 hours</option><option value="8">8 hours</option>
+              <option value="over_8">More than 8 hours</option>
+            </select>
+            <p class="error" id="q-err-service_hours" hidden></p>
+          </div>
+
+          <fieldset class="q-field" id="q-bar-box" aria-describedby="q-err-bar_rental">
+            <legend class="field-label">Portable bar required?</legend>
+            <div class="q-chips">
+              <label class="q-chip"><input type="radio" name="q-bar" value="yes"><span>Yes</span></label>
+              <label class="q-chip"><input type="radio" name="q-bar" value="no"><span>No</span></label>
+            </div>
+            <p class="error" id="q-err-bar_rental" hidden></p>
+          </fieldset>
+          <p class="hint q-bar-note" id="q-bar-note" hidden>Bar only always includes the portable bar.</p>
+
+          <div class="q-field">
+            <label class="field-label" for="q-city">Event city</label>
+            <input class="field" id="q-city" type="text" autocomplete="off" maxlength="80" aria-describedby="q-err-event_city">
+            <p class="error" id="q-err-event_city" hidden></p>
+          </div>
+
+          <div class="q-field" id="q-km-box" hidden>
+            <label class="field-label" for="q-km">Distance (km, one way)</label>
+            <input class="field" id="q-km" type="text" inputmode="decimal" autocomplete="off" maxlength="7" aria-describedby="q-km-hint q-err-distance_km">
+            <p class="hint" id="q-km-hint">The city could not be found on the map. Enter the driving distance instead.</p>
+            <p class="error" id="q-err-distance_km" hidden></p>
+          </div>
+
+          <details class="q-more" id="q-more">
+            <summary>More details (optional)</summary>
+            <div class="q-field">
+              <label class="field-label" for="q-date">Event date</label>
+              <input class="field" id="q-date" type="date" aria-describedby="q-err-event_date">
+              <p class="error" id="q-err-event_date" hidden></p>
+            </div>
+            <div class="q-field">
+              <label class="field-label" for="q-occasion">Occasion</label>
+              <input class="field" id="q-occasion" type="text" autocomplete="off" maxlength="60" aria-describedby="q-err-occasion">
+              <select class="field" id="q-occasion-pick" aria-describedby="q-err-occasion" hidden disabled></select>
+              <p class="error" id="q-err-occasion" hidden></p>
+            </div>
+            <div class="q-field">
+              <label class="field-label" for="q-promo">Promo code</label>
+              <input class="field" id="q-promo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32" aria-describedby="q-err-promo_code">
+              <select class="field" id="q-promo-pick" aria-describedby="q-promo-gives q-err-promo_code" hidden disabled></select>
+              <p class="hint" id="q-promo-gives" hidden></p>
+              <p class="error" id="q-err-promo_code" hidden></p>
+            </div>
+          </details>
+
+          <p class="hint q-promo-ended" id="q-promo-ended" role="status" hidden></p>
+          <p class="hint q-stale" id="q-stale" role="status" hidden></p>
+          <p class="error" id="q-error" role="alert" hidden></p>
+          <button class="btn primary q-submit" id="q-submit" type="submit"><span class="spinner" aria-hidden="true"></span><span>Get quote</span></button>
+        </form>
+
+        <section class="rec-card q-result" id="q-result" aria-labelledby="q-result-h" hidden>
+          <h2 class="rec-h" id="q-result-h" tabindex="-1">Quote</h2>
+          <div id="q-result-body"></div>
+          <p class="q-copied" id="q-copied" role="status"></p>
+          <div class="q-add-box" id="q-add-box" hidden>
+            <button class="btn primary" id="q-add" type="button">Add this quote to the lead</button>
+            <button class="btn" id="q-pick" type="button" hidden>Add to a lead</button>
+            <button class="btn quiet q-pick-change" id="q-pick-change" type="button" hidden>Choose another lead</button>
+            <p class="rec-note" id="q-add-note"></p>
+            <p class="error" id="q-add-err" role="alert" hidden></p>
+          </div>
+          <!-- round 2: Copy quote and Start a new quote share one row (same buttons, same handlers) -->
+          <div class="q-actions">
+            <button class="btn quiet q-copy" id="q-copy" type="button" hidden>Copy quote</button>
+            <button class="q-new" id="q-new" type="button">Start a new quote</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Download spreadsheet (More): all the leads as a CSV for Numbers, Excel or Google Sheets. Two taps: Make spreadsheet, then Save file.
+       Shown only when CV_CUSTOM.features.export is on; the database has its own switch (cv_config export_enabled). -->
+  <main class="screen export-screen" id="screen-export" hidden>
+    <div class="scroller" id="ex-scroll">
+      <div class="sp-wrap">
+        <p class="q-lede">Your leads in a file that opens in Numbers, Excel or Google Sheets. One row per event.</p>
+        <p class="error" id="ex-off" role="status" hidden></p>
+
+        <fieldset class="q-field">
+          <legend class="field-label">Which leads</legend>
+          <div class="reason-chips sp-chips" id="ex-group"></div>
+        </fieldset>
+
+        <details class="q-more" id="ex-dates">
+          <summary>Pick dates (optional)</summary>
+          <p class="hint">Only leads that came in between</p>
+          <div class="ex-dates-row">
+            <div class="q-field">
+              <label class="field-label" for="ex-from">From</label>
+              <input class="field" id="ex-from" type="date">
+            </div>
+            <div class="q-field">
+              <label class="field-label" for="ex-to">To</label>
+              <input class="field" id="ex-to" type="date">
+            </div>
+          </div>
+        </details>
+
+        <button class="btn primary q-submit" id="ex-make" type="button"><span class="spinner" aria-hidden="true"></span><span>Make spreadsheet</span></button>
+        <p class="ex-status" id="ex-status" role="status" hidden></p>
+        <p class="error" id="ex-error" role="alert" hidden></p>
+        <button class="btn primary" id="ex-save" type="button" hidden>Save file</button>
+        <p class="hint" id="ex-hint" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Ask your CRM (More): type a question about the leads, bookings and money; the answer comes back as text with tappable lead names.
+       Read only. Shown only when CV_CUSTOM.features.ask is on and the database says Ask is enabled (cv_config ask_enabled).
+       The conversation lives in memory only (never saved on this phone). -->
+  <main class="screen ask-screen" id="screen-ask" hidden>
+    <div class="scroller" id="ask-scroll">
+      <div class="ask-wrap">
+        <p class="q-lede">Ask about your leads, bookings and money. It only reads; it never changes anything.</p>
+        <ol class="ask-thread" id="ask-thread" aria-label="Your questions and the answers"></ol>
+        <!-- round 2 review FIX-3: says "Answer ready" (or the error) once per question; the thread above is not live on purpose -->
+        <p class="sr-only" id="ask-live" role="status" aria-live="polite"></p>
+        <div class="ask-starters" id="ask-starters" role="group" aria-label="Questions to try"></div>
+      </div>
+    </div>
+    <form class="ask-composer" id="ask-form" autocomplete="off">
+      <div class="ask-composer-row">
+        <label class="sr-only" for="ask-input">Your question</label>
+        <textarea class="field ask-input" id="ask-input" rows="1" maxlength="300" placeholder="Ask a question" aria-describedby="ask-count"></textarea>
+        <button class="btn primary ask-send" id="ask-send" type="submit">Ask</button>
+      </div>
+      <p class="hint ask-count" id="ask-count" hidden></p>
+    </form>
+  </main>
+
+  <!-- How to use the CRM (More): short steps for the owner's everyday jobs. Built by renderGuide() from L.guideView (text only, textContent);
+       each section is a native details/summary, the quickstart open. Shown only when CV_CUSTOM.features.guide is on; never for staff. -->
+  <main class="screen guide-screen" id="screen-guide" hidden>
+    <div class="scroller" id="guide-scroll">
+      <div class="sp-wrap guide-wrap">
+        <p class="q-lede" id="guide-lede"></p>
+        <div class="guide-list" id="guide-body"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Help & support (More): tell Kevin about a problem, a question or an idea; the owner's own requests with their status.
+       Shown only when CV_CUSTOM.features.support is on and the database says support is enabled. -->
+  <main class="screen support-screen" id="screen-support" hidden>
+    <div class="scroller" id="sp-scroll">
+      <div class="sp-wrap">
+        <p class="q-lede" id="sp-lede">Something not working, a question or an idea? Tell Kevin here.</p>
+        <p class="sp-off" id="sp-off" role="status" hidden>Help requests are turned off right now.</p>
+
+        <div class="sp-contact" id="sp-contact" hidden>
+          <a class="contact-btn contact-call" id="sp-call" href="#"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.6 3.5h2.6l1.4 4-2 1.4a12 12 0 0 0 6.5 6.5l1.4-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="sp-call-label">Call Kevin</span></a>
+          <a class="contact-btn contact-text" id="sp-text" href="#"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="sp-text-label">Text Kevin</span></a>
+        </div>
+
+        <form class="sp-form" id="sp-form" novalidate>
+          <h2 class="sp-h" id="sp-form-h">Tell Kevin</h2>
+          <fieldset class="q-field sp-kinds">
+            <legend class="field-label">What is it?</legend>
+            <div class="reason-chips sp-chips" id="sp-kinds"></div>
+          </fieldset>
+
+          <div class="q-field">
+            <label class="field-label" for="sp-message">Your message</label>
+            <textarea class="field note-field sp-message" id="sp-message" rows="5" maxlength="2000" autocomplete="off" aria-describedby="sp-count"></textarea>
+            <p class="hint sp-count" id="sp-count" hidden></p>
+          </div>
+
+          <div class="sp-lead" id="sp-lead" hidden>
+            <p class="sp-lead-line"><span id="sp-lead-text"></span> <button type="button" class="sp-link" id="sp-lead-remove">Remove</button></p>
+            <label class="sp-check" id="sp-include-row">
+              <input type="checkbox" id="sp-include">
+              <span>Include this customer’s name and phone</span>
+            </label>
+          </div>
+
+          <div class="sp-urgent" id="sp-urgent-row" hidden>
+            <label class="toggle">
+              <input type="checkbox" id="sp-urgent">
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              <span>Urgent: text Kevin now</span>
+            </label>
+            <p class="hint">Only for something that stops you working right now.</p>
+          </div>
+
+          <p class="hint sp-disclose" id="sp-disclose"></p>
+          <p class="sp-nosend" id="sp-nosend" hidden></p>
+          <p class="error" id="sp-error" role="alert" hidden></p>
+          <button class="btn primary q-submit" id="sp-send" type="submit"><span class="spinner" aria-hidden="true"></span><span id="sp-send-label">Send to Kevin</span></button>
+          <p class="sp-done" id="sp-done" role="status" aria-live="polite" tabindex="-1" hidden></p>
+        </form>
+
+        <section class="sp-requests" aria-labelledby="sp-list-h">
+          <h2 class="sp-h" id="sp-list-h">Your requests</h2>
+          <p class="status-line sp-status" id="sp-list-loading">Loading…</p>
+          <ul class="sp-list" id="sp-list"></ul>
+          <p class="status-line sp-status" id="sp-list-empty" hidden>No requests yet.</p>
+          <p class="error" id="sp-list-error" role="alert" hidden></p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Before the CRM (MM port P2 R4, Kevin 8A; owner only, features.beforeCrm + tabs 'beforeCrm'): the leads from before the CRM went live, each with
+       "Move to my leads". Built by renderBeforeCrm(); hidden with the switch off. -->
+  <main class="screen beforecrm-screen" id="screen-beforecrm" hidden>
+    <div class="scroller" id="bc-scroll">
+      <div class="sp-wrap">
+        <p class="q-lede" id="bc-lede"></p>
+        <p class="status-line sp-status" id="bc-loading">Loading…</p>
+        <ul class="lead-list bc-list" id="bc-list" aria-labelledby="bc-lede" hidden></ul>
+        <p class="status-line sp-status" id="bc-empty" hidden></p>
+        <button class="btn quiet bc-more" id="bc-more" type="button" hidden></button>
+        <p class="error" id="bc-error" role="alert" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Hidden leads (More, owner only, R5 A3): the leads the owner hid, newest first, each with "Show it again". Opens a lead's record on a tap. -->
+  <main class="screen hidden-screen" id="screen-hidden" hidden>
+    <div class="scroller" id="hid-scroll">
+      <div class="sp-wrap">
+        <p class="q-lede" id="hid-lede">Leads you hid are in no list, count or spreadsheet. Their history is kept.</p>
+        <p class="status-line sp-status" id="hid-loading">Loading…</p>
+        <ul class="sp-list" id="hid-list"></ul>
+        <div class="hid-empty" id="hid-empty" hidden>
+          <p class="status-line sp-status" id="hid-empty-text">No hidden leads.</p>
+          <p class="hint" id="hid-empty-hint"></p>
+        </div>
+        <p class="error" id="hid-error" role="alert" hidden></p>
+        <button class="btn quiet tm-reload" id="hid-reload" type="button" hidden>Try again</button>
+        <p class="sp-done" id="hid-msg" role="status" aria-live="polite" tabindex="-1" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Team (More, owner only): add a person, see who has access and when they last signed in, remove them.
+       Shown only when CV_CUSTOM.features.team is exactly true. Talks to the cv-team Edge Function. -->
+  <main class="screen team-screen" id="screen-team" hidden>
+    <div class="scroller" id="tm-scroll">
+      <div class="sp-wrap">
+        <p class="q-lede" id="tm-lede">People you add can read your leads and notes. Your team can read notes.</p>
+        <p class="sp-nosend" id="tm-off" role="status" hidden>Team access is switched off for now. People you add can’t sign in yet.</p>
+
+        <form class="sp-form tm-form" id="tm-form" novalidate>
+          <h2 class="sp-h" id="tm-form-h">Add a person</h2>
+          <div class="q-field">
+            <label class="field-label" for="tm-name">Name</label>
+            <input class="field" id="tm-name" type="text" autocomplete="off" maxlength="60" aria-describedby="tm-err-name">
+            <p class="error" id="tm-err-name" role="alert" hidden></p>
+          </div>
+          <div class="q-field">
+            <label class="field-label" for="tm-phone">Phone</label>
+            <input class="field" id="tm-phone" type="tel" inputmode="tel" autocomplete="off" aria-describedby="tm-err-phone">
+            <p class="error" id="tm-err-phone" role="alert" hidden></p>
+          </div>
+          <p class="hint" id="tm-hint">No text is sent. They sign in on this page with this number.</p>
+          <p class="sp-nosend" id="tm-full" role="status" hidden></p>
+          <p class="error" id="tm-error" role="alert" hidden></p>
+          <button class="btn primary q-submit" id="tm-add" type="submit"><span class="spinner" aria-hidden="true"></span><span id="tm-add-label">Add to team</span></button>
+          <p class="sp-done" id="tm-done" role="status" aria-live="polite" tabindex="-1" hidden></p>
+        </form>
+
+        <section class="tm-share" aria-labelledby="tm-share-h">
+          <h2 class="sp-h" id="tm-share-h">Link to share</h2>
+          <p class="hint tm-link-help">Send this link to your team yourself. They sign in with their phone number.</p>
+          <p class="tm-link" id="tm-link"></p>
+          <button class="btn quiet tm-copy" id="tm-copy" type="button">Copy link</button>
+          <p class="status-line sp-status" id="tm-copy-msg" role="status" hidden></p>
+        </section>
+
+        <section class="sp-requests" aria-labelledby="tm-list-h">
+          <h2 class="sp-h" id="tm-list-h">Your team</h2>
+          <p class="status-line sp-status" id="tm-list-loading">Loading…</p>
+          <ul class="sp-list" id="tm-list"></ul>
+          <p class="status-line sp-status" id="tm-list-empty" hidden>Nobody yet.</p>
+          <p class="error" id="tm-list-error" role="alert" hidden></p>
+          <button class="btn quiet tm-reload" id="tm-reload" type="button" hidden>Try again</button>
+          <p class="sp-done" id="tm-row-msg" role="status" aria-live="polite" tabindex="-1" hidden></p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Metrics -->
+  <main class="screen metrics-screen" id="screen-metrics" hidden>
+    <div class="scroller" id="metrics-scroll">
+      <div class="metrics-wrap">
+        <p class="sr-only" id="metrics-live" role="status" aria-live="polite"></p>
+        <p class="status-line" id="metrics-loading">Loading your numbers…</p>
+        <div id="metrics-body" hidden></div>
+        <p class="error pad" id="metrics-error" role="alert" hidden></p>
+        <p class="metrics-updated" id="metrics-updated" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Round 8 redesign (computer only, features.desktopPipeline + stages, owner only): the Pipeline board. Built by renderPipeline(); names are textContent only.
+       No dragging (ruling 13A): every card has a Move to button that opens the lead with today's confirm sheet. -->
+  <main class="screen pipeline-screen" id="screen-pipeline" hidden>
+    <div class="scroller" id="pipe-scroll">
+      <div class="pipe-head"><p class="pipe-total" id="pipe-total"></p><p class="pipe-hint" id="pipe-hint">Use Move to on a card to change its status.</p></div>
+      <p class="status-line" id="pipe-loading">Loading your leads…</p>
+      <p class="error pad" id="pipe-error" role="alert" hidden></p>
+      <div class="pipe-board" id="pipe-board" hidden></div>
+      <p class="filter-note" id="pipe-other" hidden></p>
+      <p class="sr-only" id="pipe-live" role="status" aria-live="polite"></p>
+    </div>
+    <div class="pipe-menu" id="pipe-menu" role="menu" hidden></div>
+  </main>
+
+  <!-- Round 9 redesign (computer only, features.desktopDashboard, owner only): the Dashboard. Built by renderDashboard(); charts drawn by the page.
+       The period switch shows only once cv_metrics_period (sql/055) answers; without it the funnel is left out and lost reasons + speed are all time. -->
+  <main class="screen dash-screen" id="screen-dashboard" hidden>
+    <div class="scroller" id="dash-scroll"><div class="dash-wrap">
+      <div class="dash-head">
+        <p class="m-updated" id="dash-updated"></p>
+        <div class="dash-period" id="dash-period" role="group" aria-label="Period for the funnel, lost reasons and speed" hidden></div>
+        <p class="dash-period-note" id="dash-period-note" hidden>The switch changes the funnel, lost reasons and speed. The other blocks have their own dates.</p>
+      </div>
+      <p class="status-line" id="dash-loading">Loading your numbers…</p>
+      <p class="error pad" id="dash-error" role="alert" hidden></p>
+      <div class="dash-grid" id="dash-grid" hidden></div>
+      <p class="sr-only" id="dash-live" role="status" aria-live="polite"></p>
+    </div></div>
+  </main>
+
+  <!-- Lead record. Phones: ONE page scroll: who + job + contact + status, then the conversation (its own box, opened at the newest
+       text), then event, quote, notes, history. Wide screens: conversation on the left, everything else in a right column. -->
+  <main class="screen thread-screen" id="screen-thread" hidden>
+    <div class="record-layout" id="thread-scroll">
+      <div class="record record-top" id="record">
+        <p class="status-line" id="record-loading">Loading this lead…</p>
+
+        <!-- R5 (A3): a hidden lead's record (from More > Hidden leads, a duplicate Add or an old link). Owner only. -->
+        <section class="hidden-banner" id="hidden-banner" aria-label="Hidden lead" hidden>
+          <p class="hidden-banner-text" id="hidden-banner-text">You hid this lead. Show it again?</p>
+          <button class="btn primary hidden-banner-btn" id="hidden-show" type="button">Show it again</button>
+          <p class="error" id="hidden-error" role="alert" hidden></p>
+        </section>
+
+        <!-- MM port P2 R4 (features.beforeCrm): a lead from before the CRM went live. Owner only. -->
+        <section class="hidden-banner bc-banner" id="bc-banner" aria-label="Before the CRM" hidden>
+          <p class="hidden-banner-text" id="bc-banner-text"></p>
+          <button class="btn primary hidden-banner-btn" id="bc-move" type="button"></button>
+          <p class="error" id="bc-move-error" role="alert" hidden></p>
+        </section>
+
+        <header class="rec-head" id="rec-head" hidden>
+          <!-- Round 1 redesign: name (two lines at most) and where they came from on the left, the status chip on the right. -->
+          <div class="rec-top">
+            <div class="rec-who">
+              <h2 class="rec-name" id="rec-name"></h2>
+              <p class="rec-source" id="rec-source" hidden></p>
+            </div>
+            <div class="rec-status">
+              <span class="chip" id="strip-chip"></span>
+            </div>
+          </div>
+          <!-- MM port P2 R4 (features.adForm / enquiries / beforeCrm): what this lead needs before a price, and how to reach it. Text only. -->
+          <ul class="rec-marks" id="rec-marks" aria-label="Things to know about this lead" hidden></ul>
+          <p class="rec-newtext" id="rec-newtext" hidden><span class="new-dot" aria-hidden="true"></span><span>New text</span></p>
+          <p class="rec-job" id="rec-job" hidden></p>
+          <p class="rec-noauto" id="rec-noauto" hidden></p>
+          <p class="rec-receipt-fail" id="rec-autofail" hidden></p>
+          <p class="rec-receipt-fail" id="rec-alertfail" hidden></p>
+          <!-- How to reach them: a small paper card of label / value rows (Kevin 11-09 grid, round 1 redesign look). -->
+          <dl class="rec-reach" id="rec-reach">
+            <div class="reach-row" id="rec-phone-row" hidden><dt>Phone</dt><dd><a class="rec-phone" id="rec-phone" hidden></a><span class="rec-phone-none" id="rec-phone-none" hidden>No phone</span></dd></div>
+            <div class="reach-row"><dt>Email</dt><dd class="rec-email" id="rec-email" hidden></dd></div>
+          </dl>
+          <div class="rec-tools">
+          <!-- R4 (A2): owner only, behind features.editLead. The sheet is #edit-lead below. -->
+          <button class="btn-edit" id="btn-edit-lead" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4l11-11-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Edit details</span></button>
+          <!-- R5 (A3): owner only, behind features.hideLead, and only while the server says hideable. The sheet is the shared #confirm below. -->
+          <button class="btn-edit btn-hide" id="btn-hide-lead" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9 9 0 0 1 21 12a13 13 0 0 1-2.6 3.7M6.6 6.7A13 13 0 0 0 3 12s3.5 6 9 6a8.5 8.5 0 0 0 4-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Hide this lead</span></button>
+          </div>
+          <!-- The next-step sentence (read only: worked out from the follow-ups the CRM tracks; no Change button, ruling 18A). -->
+          <div class="rec-nextbox" id="rec-nextbox" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <p class="rec-next" id="rec-next" hidden></p>
+          </div>
+        </header>
+
+        <p class="stop-banner" id="optout-banner" role="note" hidden>Do not text: this person opted out.</p>
+
+        <div class="contact-wrap" id="rec-contact" hidden>
+          <div class="contact-actions" id="contact-actions"></div>
+          <p class="rec-note" id="contact-note" hidden></p>
+          <div class="reached" id="rec-reached" role="group" aria-label="Reached them?" hidden>
+            <p class="reached-q">Reached them?</p>
+            <button type="button" class="btn primary reached-btn" id="reached-yes">Mark contacted</button>
+            <button type="button" class="btn quiet reached-btn reached-no" id="reached-no">Not yet</button>
+          </div>
+        </div>
+
+        <section class="rec-card strip" id="strip" aria-labelledby="h-status" hidden>
+          <h3 class="rec-h" id="h-status">Change status</h3>
+          <p class="strip-note" id="strip-note" hidden></p>
+          <div class="actions" id="actions" role="group" aria-label="Change status"></div>
+          <p class="actions-note" id="actions-note" hidden></p>
+          <p class="error" id="action-error" role="alert" hidden></p>
+          <p class="sr-only" id="status-live" role="status" aria-live="polite"></p>
+        </section>
+
+        <!-- R7 (sql/033, owner only, behind features.money and the 033 columns): the AI re-quote line, the Deposit received tick, the money kept from a cancellation. -->
+        <section class="rec-card rec-money" id="rec-money" aria-labelledby="h-money" hidden>
+          <h3 class="rec-h" id="h-money">Money</h3>
+          <div class="money-ai" id="money-ai" hidden>
+            <p class="money-ai-text" id="money-ai-text"></p>
+            <p class="rec-note money-ai-sub" id="money-ai-sub"></p>
+            <button class="btn primary money-ai-btn" id="money-ai-btn" type="button">Update</button>
+          </div>
+          <label class="money-deposit" id="money-deposit-row" hidden>
+            <input type="checkbox" id="money-deposit" aria-describedby="money-deposit-stamp">
+            <span id="money-deposit-text">Deposit received</span>
+          </label>
+          <p class="rec-note money-deposit-stamp" id="money-deposit-stamp" hidden></p>
+          <p class="money-kept" id="money-kept" hidden></p>
+          <p class="error" id="money-error" role="alert" hidden></p>
+        </section>
+
+        <section class="rec-card" id="rec-event" aria-labelledby="h-event" hidden>
+          <h3 class="rec-h" id="h-event">Event</h3>
+          <dl class="facts" id="event-facts"></dl>
+          <div class="words" id="event-words" hidden>
+            <h4 class="words-h">Additional Details</h4>
+            <p class="words-text" id="event-details"></p>
+            <button type="button" class="more-toggle" id="event-more-btn" aria-controls="event-details" aria-expanded="false" hidden>Show all</button>
+          </div>
+        </section>
+
+        <!-- MM port P2 R4 (features.adForm): the ad form's own answers (ranges, as the person picked them). -->
+        <section class="rec-card rec-ad" id="rec-ad" aria-labelledby="h-rec-ad" hidden>
+          <h3 class="rec-h" id="h-rec-ad"></h3>
+          <dl class="facts" id="rec-ad-facts"></dl>
+        </section>
+
+      </div>
+
+      <section class="convo" id="convo" aria-labelledby="h-convo">
+        <div class="convo-bar">
+          <h3 class="convo-h" id="h-convo">Conversation</h3>
+          <!-- Automatic texts to the owner fold into this one line; it sits next to the heading so it is always in view. -->
+          <div class="convo-tools">
+            <button type="button" class="sys-fold" id="sys-fold" aria-controls="sys-list" aria-expanded="false" hidden></button>
+            <button type="button" class="convo-open" id="convo-open" aria-haspopup="dialog">Open full</button>
+          </div>
+        </div>
+        <!-- tabindex: this box scrolls on its own, so keyboard users must be able to focus it. -->
+        <div class="convo-scroll" id="convo-scroll" tabindex="0">
+          <p class="status-line" id="thread-loading">Loading the conversation…</p>
+          <div class="thread" id="thread" hidden></div>
+          <div class="empty" id="thread-empty" hidden>
+            <p class="empty-title">No texts yet</p>
+            <p>Nothing has been sent or received for this lead.</p>
+          </div>
+          <p class="error pad" id="thread-error" role="alert" hidden></p>
+        </div>
+      </section>
+
+      <div class="record record-rest" id="record-rest">
+        <p class="rec-price" id="rec-price" hidden><a class="fact-link" id="price-link" href="#/quote">Price it in the quote calculator</a></p>
+
+        <!-- Round 1 redesign: the ONE Quote card (CV_CUSTOM.features.quoteCard, default on). With the switch on, app.js (mountQuoteCard) moves this box
+             under the Status card, gives it its heading, the big Total and one row of buttons (Change price + the SAME Send it to them / Send it again
+             buttons and send flow as before). With the switch off this box is display: contents and the two cards below render exactly as before. -->
+        <div class="qcard" id="rec-qcard">
+          <div class="qc-head" id="qc-head" hidden><h3 class="rec-h" id="h-qcard">Quote</h3></div>
+          <p class="qc-total" id="qc-total" hidden><span class="qc-total-label" id="qc-total-label">Total</span><strong class="qc-total-amount" id="qc-total-amount"></strong></p>
+          <section class="rec-card" id="rec-quote" aria-labelledby="h-quote" hidden>
+            <h3 class="rec-h" id="h-quote">Quote</h3>
+            <div id="quote-body"></div>
+          </section>
+
+          <section class="rec-card" id="rec-myquote" aria-labelledby="h-myquote" hidden>
+            <h3 class="rec-h" id="h-myquote">Your price</h3>
+            <p class="mq-status" id="mq-status"></p>
+            <p class="mq-delivery" id="mq-delivery" hidden></p>
+            <div id="mq-body"></div>
+            <p class="rec-note" id="mq-note" hidden></p>
+            <p class="error" id="mq-error" role="alert" hidden></p>
+            <button class="btn primary mq-btn" id="mq-send" type="button" hidden>Send it to them</button>
+            <button class="btn quiet mq-btn" id="mq-resend" type="button" hidden>Send it again</button>
+          </section>
+          <div class="qc-actions" id="qc-actions" hidden></div>
+        </div>
+
+        <section class="rec-card" id="rec-notes" aria-labelledby="h-notes" hidden>
+          <h3 class="rec-h" id="h-notes" hidden>Notes</h3>
+          <ul class="notes" id="notes-list" hidden></ul>
+          <!-- One line until you type: the field opens up on tap and Save appears only while there is text. -->
+          <label class="sr-only" for="note-text">Add a note</label>
+          <textarea class="field note-field" id="note-text" rows="1" maxlength="2000" placeholder="Add a note for yourself"></textarea>
+          <p class="hint note-count" id="note-count" hidden></p>
+          <p class="error" id="note-error" role="alert" hidden></p>
+          <button class="btn primary note-save" id="note-save" type="button" hidden>Save note</button>
+        </section>
+
+        <section class="rec-card" id="rec-history" aria-labelledby="h-history" hidden>
+          <h3 class="rec-h" id="h-history">Status history</h3>
+          <ol class="history" id="history" aria-label="Status changes" hidden></ol>
+          <button type="button" class="history-more" id="history-more" aria-controls="history" aria-expanded="false" hidden></button>
+        </section>
+
+        <section class="rec-card" id="rec-others" aria-labelledby="h-others" hidden>
+          <h3 class="rec-h" id="h-others">Other events from this person</h3>
+          <ul class="others" id="others-list"></ul>
+        </section>
+
+        <!-- 024 + r3: someone else on this phone number (lead_detail.phone_shared): a small muted line, not a card. -->
+        <section class="rec-shared" id="rec-shared" aria-label="Someone else on this phone number" hidden>
+          <ul class="shared" id="shared-list"></ul>
+        </section>
+      </div>
+    </div>
+    <button class="pill" id="new-pill" type="button" hidden>New message</button>
+  </main>
+
+  <!-- Rounds 7-9 (computer only): the right side of Leads while no lead is open, and what the keys say. -->
+  <div class="desk-pick" id="desk-pick" hidden><p>Pick a lead from the list to see it here.</p></div>
+  <p class="sr-only" id="desk-live" role="status" aria-live="polite"></p>
+
+  <!-- Bottom bar: the tabs come from CV_CUSTOM.tabs (see tabPlan in lib.js). Built by buildTabbar(). -->
+  <nav class="tabbar" id="tabbar" aria-label="Main" hidden>
+    <ul class="tabbar-list" id="tabbar-list"></ul>
+  </nav>
+
+  </div>
+
+  <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+
+  <!-- Confirm sheet for Contacted / Booked / Lost. A native modal dialog: focus stays inside, Esc cancels. -->
+  <!-- Full conversation: the same messages as the box on the lead page, full screen. Close, Esc and Back all return to the lead. -->
+  <dialog class="convo-full" id="convo-full" aria-labelledby="convo-full-h">
+    <div class="convo-full-bar">
+      <h2 class="convo-full-h" id="convo-full-h">Conversation</h2>
+      <button type="button" class="convo-full-close" id="convo-full-close">Close</button>
+      <button type="button" class="sys-fold" id="full-sys-fold" aria-controls="full-sys-list" aria-expanded="false" hidden></button>
+    </div>
+    <div class="convo-full-scroll" id="convo-full-scroll" tabindex="0">
+      <div class="thread" id="full-thread"></div>
+      <div class="empty" id="full-empty" hidden>
+        <p class="empty-title">No texts yet</p>
+        <p>Nothing has been sent or received for this lead.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="confirm" aria-labelledby="confirm-text">
+    <div class="sheet-body">
+      <p class="sheet-text" id="confirm-text"></p>
+      <p class="sheet-note" id="confirm-note" hidden></p>
+      <!-- MM port P2 R4 (quoteSendMovesTo 'contacted'): the send sheet says which step the lead moves to, and offers the one follow-up (ticked). -->
+      <div class="sheet-field send-moves" id="send-moves" hidden>
+        <p class="send-moves-line" id="send-moves-line"></p>
+        <label class="add-check send-fu" id="send-fu-row" for="send-fu" hidden>
+          <input type="checkbox" id="send-fu" aria-describedby="send-fu-note">
+          <span id="send-fu-label"></span>
+        </label>
+        <p class="hint" id="send-fu-note" hidden></p>
+      </div>
+      <div class="sheet-field" id="price-box" hidden>
+        <label class="field-label" for="price">Final price</label>
+        <div class="money-wrap"><span class="money-sign" aria-hidden="true">$</span><input class="field money-field" id="price" type="text" inputmode="decimal" autocomplete="off" aria-describedby="price-hint"></div>
+        <p class="hint" id="price-hint">From the quote. Change it if the price differs.</p>
+      </div>
+      <fieldset class="sheet-field reason-box" id="reason-box" hidden>
+        <legend class="field-label">Why was it lost?</legend>
+        <div class="reason-chips" id="reason-chips"></div>
+        <div id="reason-other" hidden>
+          <label class="field-label" for="reason-note">What happened? (optional)</label>
+          <textarea class="field note-field" id="reason-note" rows="2" maxlength="500"></textarea>
+        </div>
+        <!-- R7 (C5, owner only): shown only while "Cancelled after booking" is the picked reason. -->
+        <div id="reason-kept" hidden>
+          <label class="field-label" for="kept">Amount you kept</label>
+          <div class="money-wrap"><span class="money-sign" aria-hidden="true">$</span><input class="field money-field" id="kept" type="text" inputmode="decimal" autocomplete="off" aria-describedby="kept-hint"></div>
+          <p class="hint" id="kept-hint"></p>
+          <p class="hint" id="kept-back"></p>
+        </div>
+      </fieldset>
+      <p class="error" id="confirm-error" role="alert" hidden></p>
+      <div class="sheet-actions">
+        <button class="btn primary" id="confirm-yes" type="button"></button>
+        <button class="btn choice" id="confirm-alt" type="button" hidden></button>
+        <button class="btn quiet" id="confirm-no" type="button">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Remove a team member: says plainly what happens. A native modal dialog like the others. -->
+  <!-- Clear old leads in bulk (round 4, sql/025): owner only, from Follow-ups > Did these happen?. Sends nothing; can be undone. -->
+  <dialog class="sheet sheet-bulk" id="bulk" aria-labelledby="bulk-title">
+    <div class="sheet-body">
+      <p class="sheet-text" id="bulk-title">Clear old leads</p>
+      <p class="hint" id="bulk-hint">Mark every open lead whose event was before this date as Lost.</p>
+      <div class="sheet-field">
+        <label class="field-label" for="bulk-date">Event before</label>
+        <input class="field" id="bulk-date" type="date" min="2000-01-01" max="2100-12-31">
+      </div>
+      <p class="sheet-note" id="bulk-head" role="status" aria-live="polite"></p>
+      <ul class="bulk-sample" id="bulk-sample" hidden></ul>
+      <p class="hint" id="bulk-more" hidden></p>
+      <p class="sheet-note" id="bulk-note" hidden></p>
+      <p class="error" id="bulk-error" role="alert" hidden></p>
+      <div class="sheet-actions">
+        <button class="btn primary" id="bulk-yes" type="button" disabled></button>
+        <button class="btn quiet" id="bulk-no" type="button">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Add to a lead picker (quote calculator, owner only): search + one row per lead; app.js renders the rows. -->
+  <dialog class="sheet sheet-add sheet-qpick" id="qpick-dlg" aria-labelledby="qpick-title">
+    <div class="sheet-body">
+      <p class="sheet-text" id="qpick-title">Add this quote to which lead?</p>
+      <label class="field-label" for="qpick-search">Find a lead</label>
+      <input class="field" id="qpick-search" type="search" autocomplete="off" placeholder="Name, status or date" aria-controls="qpick-list">
+      <p class="hint" id="qpick-count" role="status" aria-live="polite"></p>
+      <div class="qpick-list" id="qpick-list" role="list"></div>
+      <div class="sheet-actions">
+        <button class="btn quiet" id="qpick-close" type="button">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Sort sheet: opened by the Sort pill over the lead lists. The radio rows are rebuilt by app.js on every open from L.listSorts({ staff }). -->
+  <dialog class="sheet sheet-sort" id="sort-sheet" aria-labelledby="sort-title">
+    <div class="sheet-body">
+      <p class="sheet-text" id="sort-title">Sort leads</p>
+      <div class="sort-list" id="sort-list" role="radiogroup" aria-labelledby="sort-title"></div>
+      <div class="sheet-actions">
+        <button class="btn quiet" id="sort-close" type="button">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="team-confirm" aria-labelledby="team-confirm-text">
+    <div class="sheet-body">
+      <p class="sheet-text" id="team-confirm-text"></p>
+      <div class="sheet-actions">
+        <button class="btn primary" id="team-confirm-yes" type="button">Remove</button>
+        <button class="btn quiet" id="team-confirm-no" type="button">Keep on team</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Add a lead by hand. A native modal dialog like the sheet above: it sits over the bottom bar, scrolls inside itself on a small phone. -->
+  <dialog class="sheet sheet-add" id="add-lead" aria-labelledby="add-title">
+    <form class="sheet-body" id="add-form" novalidate>
+      <p class="sheet-text" id="add-title">Add a lead</p>
+      <p class="hint" id="add-hint">No automatic texts go to leads you add. You contact them yourself.</p>
+
+      <div class="sheet-field">
+        <label class="field-label" for="add-name">Name</label>
+        <input class="field" id="add-name" type="text" autocomplete="off" maxlength="120" aria-describedby="add-err-name">
+        <p class="error" id="add-err-name" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="add-phone">Phone</label>
+        <input class="field" id="add-phone" type="tel" inputmode="tel" autocomplete="off" aria-describedby="add-phone-hint add-err-phone add-dup">
+        <p class="hint" id="add-phone-hint" hidden></p>
+        <p class="error" id="add-err-phone" role="alert" hidden></p>
+        <div class="add-dup" id="add-dup" role="status" aria-live="polite" hidden>
+          <p class="add-dup-h" id="add-dup-h">Already on file</p>
+          <ul class="add-dup-list" id="add-dup-list"></ul>
+          <p class="add-dup-more" id="add-dup-more" hidden></p>
+          <p class="add-dup-same" id="add-dup-same" hidden></p>
+          <p class="add-dup-opt" id="add-dup-opt" hidden></p>
+        </div>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="add-email">Email</label>
+        <input class="field" id="add-email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" maxlength="254" aria-describedby="add-err-email">
+        <p class="error" id="add-err-email" role="alert" hidden></p>
+      </div>
+      <fieldset class="sheet-field reason-box" aria-describedby="add-err-source">
+        <!-- Item 11 (W4, sql/049): optional; blank = "Not given". Clear un-picks a chip picked by mistake (shown only while one is picked). -->
+        <legend class="field-label">Where they came from <span class="field-optional">(optional)</span></legend>
+        <div class="reason-chips" id="add-source-chips"></div>
+        <button type="button" class="add-source-clear" id="add-source-clear" hidden>Clear</button>
+        <p class="error" id="add-err-source" role="alert" hidden></p>
+      </fieldset>
+      <div class="sheet-field">
+        <label class="field-label" for="add-date">Event date</label>
+        <input class="field" id="add-date" type="date" aria-describedby="add-err-event_date">
+        <p class="error" id="add-err-event_date" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="add-guests">Guests</label>
+        <input class="field" id="add-guests" type="text" inputmode="numeric" autocomplete="off" maxlength="4" aria-describedby="add-err-guests">
+        <p class="error" id="add-err-guests" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="add-area">Event area</label>
+        <input class="field" id="add-area" type="text" autocomplete="off" maxlength="120" aria-describedby="add-err-area">
+        <p class="error" id="add-err-area" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="add-occasion">Occasion</label>
+        <input class="field" id="add-occasion" type="text" autocomplete="off" maxlength="80" aria-describedby="add-err-occasion">
+        <p class="error" id="add-err-occasion" role="alert" hidden></p>
+      </div>
+      <label class="add-check" for="add-contacted">
+        <input type="checkbox" id="add-contacted">
+        <span>Already talked to them</span>
+      </label>
+
+      <p class="error" id="add-error" role="alert" hidden></p>
+      <div class="sheet-actions">
+        <button class="btn primary" id="add-submit" type="submit">Add lead</button>
+        <button class="btn quiet" id="add-cancel" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- R4 (A2): Edit details, owner only. Same shape as the Add sheet: a form that scrolls inside itself, buttons stuck to the bottom. -->
+  <dialog class="sheet sheet-add sheet-edit" id="edit-lead" aria-labelledby="edit-title">
+    <form class="sheet-body" id="edit-form" novalidate>
+      <p class="sheet-text" id="edit-title">Edit details</p>
+      <p class="hint" id="edit-hint">Only what you change is saved, and each change is written in the history.</p>
+
+      <div class="sheet-field">
+        <label class="field-label" for="edit-name">Name</label>
+        <input class="field" id="edit-name" type="text" autocomplete="off" maxlength="120" aria-describedby="edit-err-name">
+        <p class="error" id="edit-err-name" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="edit-phone">Phone</label>
+        <input class="field" id="edit-phone" type="tel" inputmode="tel" autocomplete="off" aria-describedby="edit-phone-why edit-err-phone">
+        <p class="hint" id="edit-phone-why" hidden></p>
+        <p class="error" id="edit-err-phone" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="edit-email">Email</label>
+        <input class="field" id="edit-email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" maxlength="254" aria-describedby="edit-err-email">
+        <p class="error" id="edit-err-email" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="edit-date">Event date</label>
+        <input class="field" id="edit-date" type="date" aria-describedby="edit-err-event_date">
+        <p class="error" id="edit-err-event_date" role="alert" hidden></p>
+      </div>
+      <div class="edit-times">
+        <div class="sheet-field">
+          <label class="field-label" for="edit-start">Start time</label>
+          <input class="field" id="edit-start" type="time" aria-describedby="edit-err-start_time">
+          <p class="error" id="edit-err-start_time" role="alert" hidden></p>
+        </div>
+        <div class="sheet-field">
+          <label class="field-label" for="edit-end">End time</label>
+          <input class="field" id="edit-end" type="time" aria-describedby="edit-err-end_time">
+          <p class="error" id="edit-err-end_time" role="alert" hidden></p>
+        </div>
+      </div>
+      <!-- Item 10 (W6, sql/048): the calculator's hours choices; options built by app.js on open (an "As on file" choice keeps a label that is none of them). -->
+      <div class="sheet-field">
+        <label class="field-label" for="edit-hours">Hours</label>
+        <select class="field" id="edit-hours" aria-describedby="edit-err-service_hours"></select>
+        <p class="error" id="edit-err-service_hours" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="edit-guests">Guests</label>
+        <input class="field" id="edit-guests" type="text" inputmode="numeric" autocomplete="off" maxlength="4" aria-describedby="edit-err-guests">
+        <p class="error" id="edit-err-guests" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="edit-area">Event area</label>
+        <input class="field" id="edit-area" type="text" autocomplete="off" maxlength="120" aria-describedby="edit-err-event_address">
+        <p class="error" id="edit-err-event_address" role="alert" hidden></p>
+      </div>
+      <div class="sheet-field">
+        <label class="field-label" for="edit-occasion">Occasion</label>
+        <input class="field" id="edit-occasion" type="text" autocomplete="off" maxlength="80" aria-describedby="edit-err-occasion">
+        <p class="error" id="edit-err-occasion" role="alert" hidden></p>
+      </div>
+
+      <p class="error" id="edit-error" role="alert" hidden></p>
+      <p class="edit-other" id="edit-other" hidden><a class="add-dup-open" id="edit-other-link" href="#/">Open that lead</a></p>
+      <div class="sheet-actions">
+        <button class="btn primary" id="edit-submit" type="submit">Save changes</button>
+        <button class="btn quiet" id="edit-cancel" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- R4 (B7): "+ Add lead" found the same number and date already on file. Nothing changed yet; the owner picks. -->
+  <dialog class="sheet sheet-add sheet-dup" id="dup-lead" aria-labelledby="dup-title">
+    <div class="sheet-body">
+      <p class="sheet-text" id="dup-title"></p>
+      <p class="sheet-note" id="dup-intro"></p>
+      <ul class="dup-lines" id="dup-lines"></ul>
+      <p class="sheet-note" id="dup-contacted" hidden></p>
+      <p class="sheet-note" id="dup-opt" hidden></p>
+      <p class="hint" id="dup-note"></p>
+      <p class="error" id="dup-error" role="alert" hidden></p>
+      <div class="sheet-actions">
+        <button class="btn primary" id="dup-update" type="button"></button>
+        <button class="btn choice" id="dup-keep" type="button"></button>
+      </div>
+    </div>
+  </dialog>
+
+</div>
+
+<noscript><p class="noscript">This page needs JavaScript to show your leads.</p></noscript>
+
+<script src="config.js?v=2026-11-24-p2r4"></script>
+<!-- supabase-js 2.45.4 UMD, pinned. SRI sha384 computed from the file served by jsDelivr on 2026-11-04.
+     Recompute: curl -s https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js | openssl dgst -sha384 -binary | openssl base64 -A -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"
+        integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o"
+        crossorigin="anonymous"></script>
+<script src="lib.js?v=2026-11-24-p2r4"></script>
+<script src="app.js?v=2026-11-24-p2r4"></script>
+</body>
+</html>
