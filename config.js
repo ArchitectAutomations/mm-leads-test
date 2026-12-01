@@ -6,7 +6,7 @@
 if (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
   location.replace('https://' + location.host + location.pathname + location.search + location.hash);
 }
-window.CV_BUILD = "20261201-1654-5b50fa7fd";
+window.CV_BUILD = "20261201-1712-f808d58ad";
 window.CV_CONFIG = {
   SUPABASE_URL: 'https://boemketbopegjgqrgydu.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_tMWyBA4OBWCNL_xY45fn4w_LgIYbceT'
@@ -16,15 +16,7 @@ window.CV_CUSTOM = {
   businessName: 'Mobile Mixology',
   shortName: 'MM Leads',
 
-  // Kevin's rule 60 / 30 / 10: forest green (page, header, menu), sand (rows, cards, sheets), purple only as the accent.
-  // The FULL token set (page/config.js explains why): every text colour here was checked for WCAG AA in R4 (r4_notes.md lists the ratios).
-  theme: {
-    primary: '#1F3D2B', secondary: '#E8DCC4', accent: '#8B5CF6',
-    primaryDeep: '#18311F', primaryRaised: '#2A4D38', lineOnPrimary: '#456B54', onPrimary: '#F5EFE2', mutedOnPrimary: '#CFD8C9',
-    secondaryDeep: '#D8C9A9', onSecondary: '#1C241E', mutedOnSecondary: '#4D473B',
-    accentStrong: '#6A3FD1', accentLight: '#C9B8FD', accentTint: '#E6DCFA', accentInk: '#3A1F86', accentWash: '#DDD1F6', onAccent: '#FFFFFF',
-    dangerOnPrimary: '#FFB8A6', dangerOnSecondary: '#9B2C18', cardRing: '#CDBB98', bubbleOut: '#D8C9A9', fieldBorder: '#756A55'
-  },
+  // Theme: none, the default look (the lab's), Kevin 12-01: "The chats lab crm as it is right now is the crm we are building, replicating, updating, etc". The 11-06 green / sand / purple block is in git history (before this change).
 
   locale: 'en-CA',
   currency: 'CAD',
