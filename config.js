@@ -6,7 +6,7 @@
 if (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
   location.replace('https://' + location.host + location.pathname + location.search + location.hash);
 }
-window.CV_BUILD = "20261201-1712-f808d58ad";
+window.CV_BUILD = "20261210-1459-aa342076d";
 window.CV_CONFIG = {
   SUPABASE_URL: 'https://boemketbopegjgqrgydu.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_tMWyBA4OBWCNL_xY45fn4w_LgIYbceT'
@@ -28,7 +28,10 @@ window.CV_CUSTOM = {
   features: { followups: true, calendar: true, quote: true, value: true, metrics: true, forecast: false, pastEvents: true, search: true, notes: true, push: true, addLead: true,
     support: false, export: true, ask: false, team: false, quoteSend: true, noQuoteFilter: true, quoteDraft: true, guide: true, editLead: true, money: true, hideLead: true,
     addLeadNoPhone: true, desktop: true, desktopLeads: true, desktopPipeline: true, desktopDashboard: true, desktopKeys: true, quoteCard: true, today: true, stages: true,
-    optOutTag: true, beforeCrm: true, adForm: false, enquiries: true },
+    optOutTag: true, beforeCrm: true, adForm: false, enquiries: true,
+    // P7 R5 + R7 (Kevin 12-01 "Go with recommendations"): one lead per phone number (UNIQUE(phone) + the P7 join SQL): + Add lead joins a
+    // known number's lead on another date; a phone edit onto another lead's number is refused with that lead's name and an "Open that lead" link.
+    onePerPhone: true },
 
   // Kevin 1A: New, Quote sent, In talks, Booked, Lost. Offer sent is never used for MM (hidden everywhere).
   stageSteps: ['contacted', 'negotiation', 'booked', 'lost'],

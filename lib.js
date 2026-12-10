@@ -229,6 +229,9 @@
     CUSTOM.adForm = pf.adForm === true;
     CUSTOM.adLabel = pf.adForm === false;   // Kevin 12-01 "Old ad leads: A": the switch is set OFF (not left out): an ad_form lead still names its source; nothing else ad-related shows
     CUSTOM.enquiries = pf.enquiries === true;
+    // P7 R5 + R7 (MM port, Kevin 12-01 "Go with recommendations"): one lead per phone number (MM keeps UNIQUE(phone); a known number on
+    // another date JOINS that lead, a phone edit onto it is refused phone_on_file). OFF unless exactly true: left out = today's words exactly.
+    CUSTOM.onePerPhone = pf.onePerPhone === true;
     var tz = typeof c.timeZone === 'string' && c.timeZone ? c.timeZone : 'America/Toronto';
     try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tz = 'America/Toronto'; }
     TZ = tz;
@@ -2439,9 +2442,10 @@
   }
   // Which "different date" sentence: the same person only when the typed first name is on one of the matches.
   function dupOtherText(d) {
-    if (!d || d.sameLead) return DUP_TEXT.same;
-    if (d.samePerson === true) return DUP_TEXT.other;
-    return d.samePerson === false ? DUP_TEXT.otherPerson : DUP_TEXT.otherUnknown;
+    var T = dupTexts();
+    if (!d || d.sameLead) return T.same;
+    if (d.samePerson === true) return T.other;
+    return d.samePerson === false ? T.otherPerson : T.otherUnknown;
   }
   // 024 + r3 items 7 / 9: lead_detail.phone_shared -> ONE small line per other PERSON on this number (never per lead, never an event
   // of this lead): "Someone else, Casey Lee, also uses this phone number (Sat, Jun 12, 2027; Mar 1, 2027)." phone_shared carries no
@@ -2477,6 +2481,49 @@
     otherUnknown: 'A different date from the leads on file: saving adds a new lead with this number.',
     optedOut: 'This number opted out of texts.'
   };
+  // P7 R7 (features.onePerPhone, MM): the server JOINS a known number on another date to the lead on file (one lead per number), so the
+  // box never promises a new or separate lead. same / optedOut stay as above. Off = DUP_TEXT exactly.
+  var DUP_TEXT_JOIN = {
+    same: DUP_TEXT.same,
+    other: 'This number already has a lead: saving adds this enquiry to that lead. Their step, notes and saved price stay as they are.',
+    otherPerson: 'This number is already on file under another name: saving adds this enquiry to that lead.',
+    otherUnknown: 'This number already has a lead: saving adds this enquiry to that lead. Their step, notes and saved price stay as they are.',
+    optedOut: DUP_TEXT.optedOut
+  };
+  function dupTexts() { return CUSTOM.onePerPhone ? DUP_TEXT_JOIN : DUP_TEXT; }
+  // A lead's first name for a sentence ("Pat"), from a lead_list row (display_name) or a lead_detail row (full_name). '' when the lead has
+  // no real name (the "Lead ending 1234" / "Unnamed lead" fallback), so a sentence never reads "Lead's lead". Plain text: callers set it
+  // with textContent, never innerHTML.
+  function leadFirstName(lead) {
+    if (!lead || typeof lead !== 'object') return '';
+    var full = String(lead.full_name == null ? '' : lead.full_name).trim() || String(lead.display_name == null ? '' : lead.display_name).trim();
+    if (!full || /^Lead ending \d{4}$/.test(full)) return '';
+    var w = titleCase(full.replace(/\s+/g, ' ')).split(' ')[0] || '';
+    if (w.length > 40) w = w.slice(0, 39) + '\u2026';
+    return w;
+  }
+  // P7 R7: the toast after a + Add lead that JOINED a lead on file (created false, another date).
+  function addedToText(name) { return name ? 'Added to ' + name + "'s lead." : 'Added to their lead.'; }
+  // P7 R7: where a + Add lead answer goes. -> { route, name }. route: 'added' (a new lead) | 'same' (today's B7 path: same number + same
+  // date, the "Update with my new details" sheet) | 'joined' (onePerPhone: the server added this enquiry to the lead on another date: open
+  // it with "Added to <name>'s lead.", no sheet) | 'check' (onePerPhone, but that lead is not in the loaded list, e.g. a hidden lead: the
+  // page reads it, then addJoinedAfterRead decides). The server's rule, mirrored: a join is "event_date IS DISTINCT FROM the typed date"
+  // (no date vs a date counts as different; no date vs no date is the same). leads = the list in memory BEFORE the save (no server call).
+  function addSaveRoute(row, values, leads) {
+    if (!row || row.created !== false) return { route: 'added', name: '' };
+    if (!CUSTOM.onePerPhone) return { route: 'same', name: '' };
+    var id = row.lead_id;
+    var hit = (Array.isArray(leads) ? leads : []).filter(function (l) { return l && isUuid(l.lead_id) && l.lead_id === id; })[0];
+    if (!hit) return { route: 'check', name: '' };
+    var want = dateKey(values && values.event_date);
+    return dateKey(hit.event_date) === want ? { route: 'same', name: '' } : { route: 'joined', name: leadFirstName(hit) };
+  }
+  // P7 R7, route 'check': the lead as read AFTER the save (lead_detail). Its date differs from the typed one = a join (its date is kept).
+  // A lead that had no date takes the typed one on a join, so it reads as 'same' here (today's B7 path; its empty fields were filled).
+  function addJoinedAfterRead(lead, values) {
+    if (!CUSTOM.onePerPhone || !lead) return false;
+    return dateKey(lead.event_date) !== dateKey(values && values.event_date);
+  }
 
   /* ---------- edit details (session 6, round R4: A2 owner edits a lead, B7 a duplicate + Add lead) ----------
      The server (cv_edit_lead, sql/032) is the authority; validateEditLead mirrors its checks only to save a round trip. Owner only: staff are
@@ -2608,10 +2655,17 @@
     return d ? 'Another lead for this person is already on ' + d + '.' : 'Another lead for this person is already on file with no date.';
   }
   var DATE_ON_FILE_OPEN = 'Open that lead';
+  // P7 R5 (features.onePerPhone, MM): a phone edit onto a number another lead already has is refused phone_on_file (hint = that lead's id).
+  // name = that lead's first name when the page already holds it (the loaded list), else ''. No link (no id the page can open) = one sentence.
+  function phoneOnFileText(name, hasLink) {
+    var first = name ? 'This number is already on ' + name + "'s lead." : 'This number is already on another lead.';
+    return hasLink === false ? first : first + ' Open that lead to add this enquiry there.';
+  }
 
   // A cv_edit_lead failure -> { kind, field, text, otherId }. The code is in message, the reason in details, the other lead's id in hint.
   // ctx.date = the date (YYYY-MM-DD or '') this lead would have after the edit; it is the date the other lead is on.
-  // kind: field | date_on_file | phone | feature_off | not_owner | not_found | nothing | auth | network | other.
+  // kind: field | date_on_file | phone_on_file | phone | feature_off | not_owner | not_found | nothing | auth | network | other.
+  // ctx.leads (P7 R5, onePerPhone only) = the lead list in memory: the other lead's first name is read from it, never fetched.
   function editLeadError(err, ctx) {
     var raw = String((err && err.message) || (typeof err === 'string' ? err : '')).trim().toLowerCase();
     var det = String((err && err.details) || '').trim().toLowerCase().replace(/[.\s]+$/, '').replace(/[\s-]+/g, '_');
@@ -2624,6 +2678,11 @@
       if (m[1] === 'not_allowed') {
         if (why === 'feature_off') return { kind: 'feature_off', field: '', text: 'Editing details is switched off.', otherId: '' };
         if (why === 'date_on_file') return { kind: 'date_on_file', field: 'event_date', text: dateOnFileText(ctx && ctx.date), otherId: isUuid(hint) ? hint : '' };
+        if (why === 'phone_on_file' && CUSTOM.onePerPhone) {
+          var oid = isUuid(hint) ? hint : '';
+          var other = oid && ctx && Array.isArray(ctx.leads) ? ctx.leads.filter(function (l) { return l && l.lead_id === oid; })[0] : null;
+          return { kind: 'phone_on_file', field: 'phone', text: phoneOnFileText(leadFirstName(other), !!oid), otherId: oid };
+        }
         if (why === 'phone_form_lead') return { kind: 'phone', field: 'phone', text: PHONE_LOCKED_FORM, otherId: '' };
         if (why === 'phone_has_texts') return { kind: 'phone', field: 'phone', text: PHONE_LOCKED_TEXTS, otherId: '' };
         return { kind: 'other', field: '', text: "You can't change that right now.", otherId: '' };
@@ -2830,7 +2889,9 @@
   }
   // Item 11 (W4): a hand-added lead saved with no source (manual_source NULL, sql/049).
   var SOURCE_NOT_GIVEN = 'Not given', SOURCE_NOT_GIVEN_LOWER = 'not given';
-  // P2 R4: the ad form's own word (features.adForm; sourceLabels.ad_form renames it, lower-cased in the line). Off = today's lines.
+  // P2 R4: the ad form's own word (sourceLabels.ad_form renames it, lower-cased in the line). Used with features.adForm on, and with
+  // adForm set exactly false (CUSTOM.adLabel, Kevin 12-01 "Old ad leads: A": the source line and the spreadsheet still name the ad form,
+  // nothing else ad-related shows). adForm left out (the lab) = today's lines ("From: not recorded").
   function adFormWord() { return (CUSTOM.sources.ad_form || 'Ad form').toLowerCase(); }
   // P2 R4 (features.enquiries, Kevin 4A): lead_detail.enquiry_sources lists every source that sent this person in, oldest first. Two or more
   // different ones read "From: ad form, then website form". One (or none, or the switch off) = the single-source line below.
@@ -5861,7 +5922,7 @@ function renderPriceBlockSms(lineItems, total, currency) {
     if (key === 'team') return role !== 'staff' && teamFeatureOn(features);   // Team is OFF unless config says exactly true; owner only
     // P2 R4: the new switches are OFF unless exactly true; the Before the CRM tab is the owner's only.
     if (key === 'beforecrm' || key === 'beforeCrm') return role !== 'staff' && !!features && features.beforeCrm === true;
-    if (key === 'optOutTag' || key === 'adForm' || key === 'enquiries') return !!features && features[key] === true;
+    if (key === 'optOutTag' || key === 'adForm' || key === 'enquiries' || key === 'onePerPhone') return !!features && features[key] === true;   // P7: onePerPhone too
     if (key === 'hidden') return role !== 'staff';   // R5: the Hidden leads list is always reachable for the owner (a hidden lead can always come back, whatever the page's hideLead switch says); the More row still shows only while something is hidden
     if (role !== 'staff') return true;
     var p = perms || {};
@@ -6699,6 +6760,13 @@ function renderPriceBlockSms(lineItems, total, currency) {
     dupInfo: dupInfo,
     dupLine: dupLine,
     DUP_TEXT: DUP_TEXT,
+    DUP_TEXT_JOIN: DUP_TEXT_JOIN,
+    dupTexts: dupTexts,
+    leadFirstName: leadFirstName,
+    addedToText: addedToText,
+    addSaveRoute: addSaveRoute,
+    addJoinedAfterRead: addJoinedAfterRead,
+    phoneOnFileText: phoneOnFileText,
     isManual: isManual,
     sourceLine: sourceLine,
     noQuoteLine: noQuoteLine,

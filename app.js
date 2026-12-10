@@ -2210,12 +2210,13 @@
       return;
     }
     setAddBusy(true);
+    var listBefore = S.listLoaded ? S.leads : [];   // P7 R7: the leads as they were before this save (a join keeps the other date)
     Promise.resolve().then(function () { return S.api.addLead(L.addLeadArgs(res.values)); }).then(function (out) {
       var row = Array.isArray(out) ? out[0] : out;
       if (!row || !L.isUuid(row.lead_id)) throw new Error('no lead id');
       setAddBusy(false);
       closeAdd();
-      if (row.created === false) { duplicateAdded(row.lead_id, res.values); return; }   // R4 (B7): the server changed nothing; the owner chooses
+      if (row.created === false) { duplicateAdded(row.lead_id, res.values, L.addSaveRoute(row, res.values, listBefore)); return; }   // R4 (B7): the server changed nothing; the owner chooses (P7 R7: or it joined the lead on another date)
       openLeadAfterAdd(row.lead_id, 'Lead added');
     }).catch(function (e) {
       setAddBusy(false);
@@ -2316,7 +2317,7 @@
       refreshList();
     }).catch(function (e) {
       setEditBusy(false);
-      var er = L.editLeadError(e, { date: after });
+      var er = L.editLeadError(e, { date: after, leads: S.listLoaded ? S.leads : [] });   // P7 R5: the other lead's name from the list in memory (no call)
       if (er.kind === 'phone') {
         // the server knows something the page did not (texts on the lead): the number is read-only from here on
         S.edit.phone = false; el.editPhone.readOnly = true; el.editPhone.setAttribute('aria-readonly', 'true');
@@ -2334,6 +2335,12 @@
       if (er.kind === 'date_on_file') {
         var phoneOnly = res.changes.phone !== undefined && res.changes.event_date === undefined;
         (phoneOnly ? el.editPhone : el.editDate).setAttribute('aria-invalid', 'true');
+        el.editOtherLink.textContent = L.DATE_ON_FILE_OPEN;
+        if (er.otherId) el.editOtherLink.href = '#/lead/' + encodeURIComponent(er.otherId);
+        show(el.editOther, !!er.otherId);
+      }
+      if (er.kind === 'phone_on_file') {   // P7 R5 (features.onePerPhone only): never merged; the owner adds the enquiry on that lead
+        el.editPhone.setAttribute('aria-invalid', 'true');
         el.editOtherLink.textContent = L.DATE_ON_FILE_OPEN;
         if (er.otherId) el.editOtherLink.href = '#/lead/' + encodeURIComponent(er.otherId);
         show(el.editOther, !!er.otherId);
@@ -2361,18 +2368,29 @@
     RC.back = true;
   }
 
-  function duplicateAdded(id, values) {
+  // route (P7 R7, L.addSaveRoute; only with features.onePerPhone): 'joined' = the server added this enquiry to the lead on another date:
+  // open it with "Added to <name>'s lead.", never the "Update with my new details" sheet (that stays for same number + same date).
+  // 'check' = that lead was not in the list: read it, then decide. Off = route 'same' = today's path exactly.
+  function duplicateAdded(id, values, route) {
     var plain = 'Already on file: opened it';
-    if ((!editAvailable() && !hideAvailable()) || typeof S.api.fetchThread !== 'function') { openLeadAfterAdd(id, plain); return; }
+    var r = route || { route: 'same', name: '' };
+    var canRead = typeof S.api.fetchThread === 'function';
+    if (r.route === 'joined' && (!values.contacted || !canRead)) { openLeadAfterAdd(id, L.addedToText(r.name)); return; }
+    if ((!editAvailable() && !hideAvailable() && r.route === 'same') || !canRead) { openLeadAfterAdd(id, plain); return; }
     Promise.resolve().then(function () { return S.api.fetchThread(id); }).then(function (res) {
       var lead = res && res.lead;
+      if (r.route === 'joined' || (r.route === 'check' && L.addJoinedAfterRead(lead, values))) {
+        if (lead) offerContacted(lead, values.contacted);   // a ticked "Already talked to them" is never dropped: the lead page asks "Reached them?"
+        openLeadAfterAdd(id, L.addedToText(r.name || L.leadFirstName(lead)));
+        return;
+      }
       if (!lead) { openLeadAfterAdd(id, plain); return; }
       if (hideAvailable() && L.isHiddenLead(lead)) { openDupHidden(id, lead, values); return; }   // R5 (A3): the owner hid this lead; the owner chooses, nothing is shown again by itself
       if (!editAvailable()) { openLeadAfterAdd(id, plain); return; }
       var view = L.dupSheetView(lead, values);
       if (!view.lines.length) { offerContacted(lead, values.contacted); openLeadAfterAdd(id, plain); return; }   // no differences: today's toast
       openDup(id, lead, values, view);
-    }).catch(function () { openLeadAfterAdd(id, plain); });
+    }).catch(function () { openLeadAfterAdd(id, r.route === 'joined' ? L.addedToText(r.name) : plain); });
   }
 
   function openDup(id, lead, values, view) {
